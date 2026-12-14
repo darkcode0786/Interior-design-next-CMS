@@ -15,7 +15,7 @@ export type TenantContext = {
 let pool: Pool | null = null;
 
 function connectionString() {
-  const value = process.env.DATABASE_URL;
+  const value = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
   if (!value) {
     throw new Error("DATABASE_URL is not set. Add a Neon Postgres connection string.");
   }
@@ -31,6 +31,9 @@ export function getPool() {
   if (!pool) {
     const url = connectionString();
     pool = new Pool({ connectionString: url, max: 10, ssl: sslFor(url) });
+    pool.on("connect", (client) => {
+      client.query("set search_path to public").catch(() => undefined);
+    });
   }
   return pool;
 }
@@ -57,6 +60,7 @@ async function inTransaction<T>(
 ): Promise<T> {
   const client = await getPool().connect();
   try {
+    await client.query("set search_path to public");
     await client.query("begin");
     if (!maintenance) {
       await client.query("set local role meridian_app");

@@ -20,11 +20,11 @@ export async function cookieJar() {
 }
 
 export function redirectTo(path: string, params?: { notice?: string; error?: string }): never {
-  const query = new URLSearchParams();
-  if (params?.notice) query.set("notice", params.notice);
-  if (params?.error) query.set("error", params.error);
-  const suffix = query.toString();
-  redirect(suffix ? `${path}?${suffix}` : path);
+  const url = new URL(path, "http://localhost");
+  if (params?.notice) url.searchParams.set("notice", params.notice);
+  if (params?.error) url.searchParams.set("error", params.error);
+  const query = url.searchParams.toString();
+  redirect(query ? `${url.pathname}?${query}` : url.pathname);
 }
 
 export function isNextRedirect(error: unknown) {

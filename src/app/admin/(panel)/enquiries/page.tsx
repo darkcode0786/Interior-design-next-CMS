@@ -17,7 +17,7 @@ export default async function EnquiriesPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <Banner notice={query.notice} error={query.error} />
-      <Title title="Enquiries" text="Sent from the contact section of this website only." />
+      <Title title="Enquiries" text="Messages sent from the site forms." />
       <div className="grid gap-3">
         {rows.map((row) => (
           <article key={row.id} className="admin-card p-4 text-sm">

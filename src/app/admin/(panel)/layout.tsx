@@ -4,6 +4,8 @@ import { Fraunces, Outfit } from "next/font/google";
 import { logout } from "@/server/actions/auth";
 import { previewSite } from "@/server/actions/manage";
 import { adminContext } from "@/server/admin-data";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 
 const sans = Outfit({ subsets: ["latin"], variable: "--admin-sans" });
 const serif = Fraunces({ subsets: ["latin"], variable: "--admin-serif" });
@@ -13,37 +15,35 @@ export const metadata = { title: { default: "Meridian", template: "%s · Meridia
 
 const links = [
   ["/admin", "Overview"],
-  ["/admin/websites", "Site"],
-  ["/admin/pages", "Pages"],
-  ["/admin/content-types", "Content types"],
-  ["/admin/categories", "Categories"],
-  ["/admin/navigation", "Navigation"],
-  ["/admin/theme", "Theme"],
-  ["/admin/media", "Media"],
-  ["/admin/seo", "SEO"],
+  ["/admin/content/services", "Services"],
+  ["/admin/content/service-areas", "Locations"],
+  ["/admin/content/projects", "Projects"],
+  ["/admin/styles", "Styles"],
   ["/admin/enquiries", "Enquiries"],
-  ["/admin/customers", "Customers"],
-  ["/admin/members", "Members"],
-  ["/admin/activity", "Activity"],
 ];
 
 export default async function PanelLayout({ children }: { children: ReactNode }) {
-  const { user, website, contentTypes } = await adminContext();
+  const { user, website } = await adminContext();
   return (
-    <div className={`${sans.variable} ${serif.variable} min-h-screen bg-[#f4f1eb] text-[#1c1917]`} style={{ fontFamily: "var(--admin-sans), sans-serif" }}>
+    <div className={`admin ${sans.variable} ${serif.variable} min-h-screen`} style={{ fontFamily: "var(--admin-sans), sans-serif" }}>
       <div className="grid min-h-screen md:grid-cols-[250px_1fr]">
         <aside className="flex flex-col bg-[#1c1917] text-[#f4f1eb] md:sticky md:top-0 md:h-screen">
-          <div className="border-b border-white/10 px-4 py-5">
-            <Link href="/admin" className="font-serif text-2xl" style={{ fontFamily: "var(--admin-serif), serif" }}>{website?.name ?? "DreamsDesign"}</Link>
+          <div className="px-4 py-5">
+            <Link href="/admin" className="font-admin-serif text-2xl">{website?.name ?? "DreamsDesign"}</Link>
             <p className="mt-1 text-xs text-white/60">{user.name}</p>
           </div>
-          <nav className="flex-1 overflow-auto px-3 py-4 text-sm">
-            {links.map(([href, label]) => <Link key={href} href={href} className="block rounded px-2 py-2 text-white/80 hover:bg-white/10 hover:text-white">{label}</Link>)}
-            {contentTypes.map((type) => <Link key={type.id} href={`/admin/content/${type.slug}`} className="block rounded px-2 py-2 pl-5 text-white/60 hover:bg-white/10 hover:text-white">{type.name}</Link>)}
+          <Separator className="bg-white/10" />
+          <nav className="flex flex-1 flex-col gap-1 overflow-auto px-3 py-4">
+            {links.map(([href, label]) => (
+              <Button key={href} variant="ghost" size="sm" className="justify-start text-white/80 hover:bg-white/10 hover:text-white" asChild>
+                <Link href={href}>{label}</Link>
+              </Button>
+            ))}
           </nav>
-          <div className="grid gap-2 border-t border-white/10 p-4">
-            {website ? <form action={previewSite}><button className="text-xs uppercase tracking-[0.14em] text-white/70" type="submit">View site</button></form> : null}
-            <form action={logout}><button className="text-xs uppercase tracking-[0.14em] text-white/70" type="submit">Sign out</button></form>
+          <Separator className="bg-white/10" />
+          <div className="grid gap-2 p-4">
+            {website ? <form action={previewSite}><Button variant="secondary" size="sm" className="w-full border-white/20 bg-transparent text-white hover:bg-white/10" type="submit">View site</Button></form> : null}
+            <form action={logout}><Button variant="secondary" size="sm" className="w-full border-white/20 bg-transparent text-white hover:bg-white/10" type="submit">Sign out</Button></form>
           </div>
         </aside>
         <div className="px-5 py-8 md:px-10">{children}</div>

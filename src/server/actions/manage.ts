@@ -521,9 +521,102 @@ export async function saveEntry(formData: FormData) {
   }));
 }
 
+export async function uploadProject(formData: FormData) {
+  await attempt("/admin/content/projects", async () => withPermission("content.manage", async (db, ctx) => {
+    const title = String(formData.get("title") ?? "").trim();
+    const file = formData.get("file");
+    if (!title) throw new Error("Add a project title.");
+    if (!(file instanceof File) || file.size === 0) throw new Error("Choose a project image.");
+    const [type] = await db.select().from(contentTypes).where(and(eq(contentTypes.websiteId, ctx.websiteId), eq(contentTypes.slug, "projects"))).limit(1);
+    if (!type) throw new Error("Projects are not set up.");
+    const mediaId = await insertUploaded(db, ctx, file, title);
+    const slug = slugify(title);
+    const [saved] = await db.insert(contentEntries).values({
+      websiteId: ctx.websiteId,
+      contentTypeId: type.id,
+      title,
+      slug,
+      status: "published",
+      values: { cover: mediaId, summary: "" },
+      searchText: title,
+      publishedAt: new Date(),
+    }).returning();
+    await db.insert(mediaUsages).values({ websiteId: ctx.websiteId, mediaId, entityType: "content_entry", entityId: saved.id, fieldKey: "cover" });
+    return ctx.websiteId;
+  }));
+}
+
+export async function uploadStyle(formData: FormData) {
+  await attempt("/admin/styles", async () => withPermission("content.manage", async (db, ctx) => {
+    const file = formData.get("file");
+    const title = String(formData.get("title") ?? "").trim() || "Style";
+    if (!(file instanceof File) || file.size === 0) throw new Error("Choose a style image.");
+    const section = await styleSection(db, ctx.websiteId);
+    const mediaId = await insertUploaded(db, ctx, file, title);
+    const images = Array.isArray(section.config.images) ? section.config.images.map(String) : [];
+    await db.update(pageSections).set({ config: { ...section.config, images: [...images, mediaId] }, updatedAt: new Date() }).where(eq(pageSections.id, section.id));
+    await db.insert(mediaUsages).values({ websiteId: ctx.websiteId, mediaId, entityType: "page_section", entityId: section.id, fieldKey: "images" });
+    return ctx.websiteId;
+  }));
+}
+
+export async function deleteStyle(formData: FormData) {
+  await attempt("/admin/styles", async () => withPermission("content.manage", async (db, ctx) => {
+    const mediaId = String(formData.get("mediaId") ?? "");
+    const section = await styleSection(db, ctx.websiteId);
+    const images = (Array.isArray(section.config.images) ? section.config.images.map(String) : []).filter((id) => id !== mediaId);
+    await db.update(pageSections).set({ config: { ...section.config, images }, updatedAt: new Date() }).where(eq(pageSections.id, section.id));
+    await db.delete(mediaUsages).where(and(eq(mediaUsages.mediaId, mediaId), eq(mediaUsages.entityId, section.id)));
+    const left = await db.select().from(mediaUsages).where(eq(mediaUsages.mediaId, mediaId));
+    if (!left.length) {
+      const [asset] = await db.delete(mediaAssets).where(and(eq(mediaAssets.id, mediaId), eq(mediaAssets.websiteId, ctx.websiteId))).returning();
+      if (asset) await deleteObject(asset.storageKey);
+    }
+    return ctx.websiteId;
+  }));
+}
+
+async function styleSection(db: Db, websiteId: string) {
+  const [page] = await db.select().from(pages).where(and(eq(pages.websiteId, websiteId), eq(pages.slug, "styles"))).limit(1);
+  if (!page) throw new Error("The styles page is missing.");
+  const [section] = await db.select().from(pageSections).where(and(eq(pageSections.pageId, page.id), eq(pageSections.sectionKey, "gallery"))).limit(1);
+  if (!section) throw new Error("The styles gallery is missing.");
+  return { id: section.id, config: (section.config ?? {}) as Record<string, unknown> };
+}
+
+async function insertUploaded(db: Db, ctx: { websiteId: string; user: { id: string } }, file: File, alt: string) {
+  const stored = await storeFile(file);
+  const id = crypto.randomUUID();
+  const key = `${ctx.websiteId}/${id}.${stored.extension}`;
+  await putObject(key, stored.bytes);
+  await db.insert(mediaAssets).values({
+    id,
+    websiteId: ctx.websiteId,
+    storageKey: key,
+    filename: stored.filename,
+    mimeType: stored.mime,
+    sizeBytes: stored.size,
+    alt: alt.slice(0, 180),
+    width: stored.dimensions?.width,
+    height: stored.dimensions?.height,
+  });
+  return id;
+}
+
 export async function deleteEntry(formData: FormData) {
   await attempt(`/admin/content/${formData.get("typeSlug")}`, async () => withPermission("content.manage", async (db, ctx) => {
-    await db.delete(contentEntries).where(and(eq(contentEntries.id, String(formData.get("entryId"))), eq(contentEntries.websiteId, ctx.websiteId)));
+    const entryId = String(formData.get("entryId"));
+    const [entry] = await db.select().from(contentEntries).where(and(eq(contentEntries.id, entryId), eq(contentEntries.websiteId, ctx.websiteId))).limit(1);
+    const cover = entry ? String((entry.values as Record<string, unknown>).cover ?? (entry.values as Record<string, unknown>).image ?? "") : "";
+    await db.delete(mediaUsages).where(and(eq(mediaUsages.entityType, "content_entry"), eq(mediaUsages.entityId, entryId)));
+    await db.delete(contentEntries).where(and(eq(contentEntries.id, entryId), eq(contentEntries.websiteId, ctx.websiteId)));
+    if (isUuid(cover)) {
+      const left = await db.select().from(mediaUsages).where(eq(mediaUsages.mediaId, cover));
+      if (!left.length) {
+        const [asset] = await db.delete(mediaAssets).where(and(eq(mediaAssets.id, cover), eq(mediaAssets.websiteId, ctx.websiteId))).returning();
+        if (asset) await deleteObject(asset.storageKey);
+      }
+    }
     return ctx.websiteId;
   }));
 }
@@ -738,12 +831,12 @@ export async function createUser(formData: FormData) {
     if (!email.includes("@") || password.length < 8) throw new Error("Use an email and a password of at least 8 characters.");
     const bcrypt = await import("bcryptjs");
     const hash = await bcrypt.hash(password, 10);
-    const rows = await rowsOf<{ create_cms_user: string }>(db, sql`select create_cms_user(${email}, ${name}, ${hash}, ${formData.get("platform") === "on"})`);
+    const rows = await rowsOf<{ create_cms_user: string }>(db, sql`select create_cms_user(${email}, ${name}, ${hash}, true)`);
     const userId = rows[0]?.create_cms_user;
     if (!userId) throw new Error("User was not created.");
     const websiteId = String(formData.get("websiteId") ?? "");
     if (isUuid(websiteId)) {
-      const [role] = await db.select().from(roles).where(eq(roles.slug, String(formData.get("role") || "editor"))).limit(1);
+      const [role] = await db.select().from(roles).where(eq(roles.slug, "owner")).limit(1);
       if (role) await db.insert(websiteMembers).values({ websiteId, userId, roleId: role.id });
     }
     void actor;
@@ -756,7 +849,7 @@ export async function addMember(formData: FormData) {
     const email = String(formData.get("email") ?? "").trim().toLowerCase();
     const found = await rowsOf<{ id: string }>(db, sql`select id from login_lookup(${email})`);
     if (!found[0]) throw new Error("No account uses that email yet.");
-    const [role] = await db.select().from(roles).where(eq(roles.slug, String(formData.get("role") || "editor"))).limit(1);
+    const [role] = await db.select().from(roles).where(eq(roles.slug, "owner")).limit(1);
     if (!role) throw new Error("Role not found.");
     await db.insert(websiteMembers).values({ websiteId: ctx.websiteId, userId: found[0].id, roleId: role.id });
     return ctx.websiteId;

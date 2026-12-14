@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import type { FormField } from "@/lib/fields";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 type MediaOption = { id: string; filename: string };
 type Choice = { id: string; label: string };
@@ -68,7 +72,7 @@ function Fields({
             <div key={field.key} className="grid gap-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-[#5c564e]">{field.label}</span>
-                <button type="button" className="admin-button secondary" onClick={() => update(field.key, [...items, {}])}>Add</button>
+                <Button type="button" variant="secondary" size="sm" onClick={() => update(field.key, [...items, {}])}>Add</Button>
               </div>
               <input type="hidden" name={`${name}.__count`} value={items.length} />
               {items.map((item, index) => (
@@ -81,18 +85,18 @@ function Fields({
                     choices={choices}
                     namePrefix={`${name}.${index}`}
                   />
-                  <button type="button" className="admin-button danger mt-3" onClick={() => update(field.key, items.filter((_, rowIndex) => rowIndex !== index))}>Remove</button>
+                  <Button type="button" variant="destructive" size="sm" className="mt-3" onClick={() => update(field.key, items.filter((_, rowIndex) => rowIndex !== index))}>Remove</Button>
                 </div>
               ))}
             </div>
           );
         }
         return (
-          <label key={field.key} className="admin-label">
+          <Label key={field.key}>
             {field.label}{field.required ? " *" : ""}
             {field.description ? <span className="text-xs">{field.description}</span> : null}
             <Control field={field} name={name} value={value} media={media} choices={choices[field.key] ?? []} onChange={(next) => update(field.key, next)} />
-          </label>
+          </Label>
         );
       })}
     </div>
@@ -115,7 +119,7 @@ function Control({
   onChange: (value: unknown) => void;
 }) {
   if (field.type === "textarea" || field.type === "richtext") {
-    return <textarea className="admin-textarea min-h-28" name={name} value={String(value ?? "")} placeholder={field.placeholder} onChange={(event) => onChange(event.target.value)} />;
+    return <Textarea className="min-h-28" name={name} value={String(value ?? "")} placeholder={field.placeholder} onChange={(event) => onChange(event.target.value)} />;
   }
   if (field.type === "boolean") {
     return <input type="checkbox" name={name} value="true" checked={value === true || value === "true"} onChange={(event) => onChange(event.target.checked)} />;
@@ -202,7 +206,7 @@ function Control({
     );
   }
   const inputType = field.type === "number" || field.type === "decimal" ? "number" : field.type === "date" ? "date" : field.type === "datetime" ? "datetime-local" : field.type === "email" ? "email" : field.type === "url" ? "url" : "text";
-  return <input className="admin-input" type={inputType} name={name} value={String(value ?? "")} placeholder={field.placeholder} step={field.type === "decimal" ? "0.01" : undefined} onChange={(event) => onChange(event.target.value)} />;
+  return <Input type={inputType} name={name} value={String(value ?? "")} placeholder={field.placeholder} step={field.type === "decimal" ? "0.01" : undefined} onChange={(event) => onChange(event.target.value)} />;
 }
 
 export function SeoFields({

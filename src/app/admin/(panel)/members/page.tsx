@@ -16,18 +16,18 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <Banner notice={query.notice} error={query.error} />
-      <Title title="Members" text="Owner, editor, and viewer are roles stored in the database. A viewer can open the admin and cannot change content." />
+      <Title title="Members" text="Only an admin account can sign in. New people are added with the admin role." />
       <ul className="admin-card mb-6 divide-y divide-[#efe8dc]">
         {members.map((member) => (
           <li key={member.membership_id} className="flex items-center justify-between px-4 py-3 text-sm">
-            <span>{member.name}<span className="block text-[#8a8175]">{member.email} · {member.role_slug}</span></span>
+            <span>{member.name}<span className="block text-[#8a8175]">{member.email} · Admin</span></span>
             <form action={removeMember}><input type="hidden" name="id" value={member.membership_id} /><button className="admin-button danger" type="submit">Remove</button></form>
           </li>
         ))}
       </ul>
       <form action={addMember} className="admin-card grid gap-3 p-5 md:grid-cols-3">
         <input className="admin-input" type="email" name="email" placeholder="Existing email" required />
-        <select className="admin-select" name="role"><option value="editor">Editor</option><option value="owner">Owner</option><option value="viewer">Viewer</option></select>
+        <input type="hidden" name="role" value="owner" />
         <button className="admin-button" type="submit">Add member</button>
       </form>
       {user.isPlatformAdmin ? (
@@ -37,7 +37,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
           <input className="admin-input" name="name" placeholder="Name" />
           <input className="admin-input" type="email" name="email" placeholder="Email" required />
           <input className="admin-input" type="password" name="password" placeholder="Temporary password" required />
-          <select className="admin-select" name="role"><option value="editor">Editor</option><option value="owner">Owner</option><option value="viewer">Viewer</option></select>
+          <input type="hidden" name="role" value="owner" />
           <button className="admin-button" type="submit">Create and add</button>
         </form>
       ) : null}

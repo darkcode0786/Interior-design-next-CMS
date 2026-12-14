@@ -76,22 +76,11 @@ function collectIds(value: unknown, into = new Set<string>()) {
   return into;
 }
 
-async function resolveWebsiteId(host: string, preview: string | null) {
-  const local = host === "localhost" || host === "127.0.0.1";
+async function resolveWebsiteId(_host: string, _preview: string | null) {
+  const slug = process.env.DEFAULT_WEBSITE_SLUG || "dreamsdesign";
   return withContext({ publicRead: true }, async (db) => {
-    const domain = local ? "localhost" : host;
-    const [byDomain] = await db.select().from(websites).where(and(eq(websites.domain, domain), eq(websites.status, "published"))).limit(1);
-    if (byDomain) return byDomain.id;
-    const fallback = process.env.DEFAULT_WEBSITE_SLUG || "dreamsdesign";
-    if (local && fallback) {
-      const [bySlug] = await db.select().from(websites).where(and(eq(websites.slug, fallback), eq(websites.status, "published"))).limit(1);
-      if (bySlug) return bySlug.id;
-    }
-    if (local && preview) {
-      const [match] = await db.select().from(websites).where(and(eq(websites.slug, preview), eq(websites.status, "published"))).limit(1);
-      if (match) return match.id;
-    }
-    return null;
+    const [site] = await db.select().from(websites).where(and(eq(websites.slug, slug), eq(websites.status, "published"))).limit(1);
+    return site?.id ?? null;
   });
 }
 
@@ -288,14 +277,17 @@ export const getPublicSite = cache(async () => {
   const preview = (await cookies()).get(PREVIEW_COOKIE)?.value ?? null;
   const websiteId = await resolveWebsiteId(host, preview);
   if (!websiteId) return null;
-  return unstable_cache(() => loadChrome(websiteId), ["chrome-v4", websiteId], {
+  const site = await unstable_cache(() => loadChrome(websiteId), ["chrome-v4", websiteId], {
     revalidate: 60,
     tags: [`site:${websiteId}`, "sites"],
   })();
+  const inbox = process.env.MAIL_EMAIL?.trim();
+  if (inbox && site) site.contact = { ...site.contact, email: inbox };
+  return site;
 });
 
 export function getPublicPage(websiteId: string, slug: string) {
-  return unstable_cache(() => queryPage(websiteId, slug), ["page-v5", websiteId, slug], {
+  return unstable_cache(() => queryPage(websiteId, slug), ["page-v8", websiteId, slug], {
     revalidate: 60,
     tags: [`site:${websiteId}`],
   })();
@@ -374,7 +366,7 @@ export async function getDetail(websiteId: string, typeSlug: string, entrySlug: 
       media,
       seo: seoFrom(seoRow, media, entry.title, String(entry.values[display.excerptField || "summary"] ?? "")),
     };
-  }), ["detail-v3", websiteId, typeSlug, entrySlug], { revalidate: 60, tags: [`site:${websiteId}`] })();
+  }), ["detail-v4", websiteId, typeSlug, entrySlug], { revalidate: 60, tags: [`site:${websiteId}`] })();
 }
 
 const SHARED_KEYS = ["features", "process", "testimonials"];

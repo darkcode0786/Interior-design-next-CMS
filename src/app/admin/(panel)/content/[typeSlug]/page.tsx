@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { withContext } from "@/db/client";
 import { contentEntries, contentTypes } from "@/db/schema";
 import { Banner, Title } from "@/components/admin/banner";
+import { deleteEntry, uploadProject } from "@/server/actions/manage";
 import { adminContext } from "@/server/admin-data";
 
 export const metadata = { title: "Entries" };
@@ -23,13 +24,22 @@ export default async function EntriesPage({ params, searchParams }: { params: Pr
   return (
     <>
       <Banner notice={query.notice} error={query.error} />
-      <Title title={data.type.name} text={data.type.description || "Entries of this type belong only to the active website."} />
-      <Link className="admin-button mb-4" href={`/admin/content/${typeSlug}/new`}>New entry</Link>
+      <Title title={data.type.name} text={typeSlug === "projects" ? "Upload a project photo, or delete one from the site." : typeSlug === "service-areas" ? "A location page is one service in one city." : "Add a service, then open it to edit the text and image."} />
+      {typeSlug === "projects" ? (
+        <form action={uploadProject} className="admin-card mb-6 grid gap-3 p-5 md:grid-cols-[1fr_1fr_auto]">
+          <input className="admin-input" name="title" placeholder="Project title" required />
+          <input className="admin-input" type="file" name="file" accept="image/*" required />
+          <button className="admin-button" type="submit">Upload</button>
+        </form>
+      ) : <Link className="admin-button mb-4" href={`/admin/content/${typeSlug}/new`}>{typeSlug === "service-areas" ? "Add location" : "Add service"}</Link>}
       <ul className="admin-card divide-y divide-[#efe8dc]">
         {data.entries.map((entry) => (
           <li key={entry.id} className="flex items-center justify-between px-4 py-3 text-sm">
             <span>{entry.title}<span className="block text-[#8a8175]">{entry.status}</span></span>
-            <Link href={`/admin/content/${typeSlug}/${entry.id}`}>Edit</Link>
+            <span className="flex gap-4">
+              <Link href={`/admin/content/${typeSlug}/${entry.id}`}>Edit</Link>
+              <form action={deleteEntry}><input type="hidden" name="typeSlug" value={typeSlug} /><input type="hidden" name="entryId" value={entry.id} /><button className="text-sm text-[#8a3d32]" type="submit">Delete</button></form>
+            </span>
           </li>
         ))}
       </ul>

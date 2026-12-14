@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { rowsOf, withContext } from "@/db/client";
 import { enquiries } from "@/db/schema";
 import { safeHref } from "@/lib/safe-url";
+import { mailAccount, sendMail } from "../mail";
 import { isNextRedirect, publicError, redirectTo, touchSite } from "../http";
 import { getPublicSite } from "../public";
 
@@ -41,5 +42,17 @@ export async function submitEnquiry(formData: FormData) {
     redirectTo(returnTo, { error: publicError(error) });
   }
   touchSite(site.id);
+  const inbox = mailAccount();
+  if (inbox) {
+    try {
+      await sendMail(
+        inbox.user,
+        `Enquiry from ${name}`,
+        `${name}\n${email}\n${phone || "No phone"}\n${returnTo}\n\n${message}`,
+      );
+    } catch {
+      redirectTo(returnTo, { error: "The note was saved, but it could not be emailed. Check MAIL_EMAIL and MAIL_APP_PASSWORD." });
+    }
+  }
   redirectTo(returnTo, { notice: "Received. The studio will reply by email." });
 }

@@ -12,43 +12,52 @@ export type TestimonialSlide = {
 export function TestimonialCarousel({ slides }: { slides: TestimonialSlide[] }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [perView, setPerView] = useState(1);
   const count = slides.length;
+  const maxIndex = Math.max(count - perView, 0);
 
   useEffect(() => {
-    if (paused || count < 2) return;
-    const timer = window.setInterval(() => setIndex((current) => (current + 1) % count), 5000);
+    const media = window.matchMedia("(min-width: 768px)");
+    const apply = () => setPerView(media.matches ? 2 : 1);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+
+  useEffect(() => {
+    setIndex((current) => Math.min(current, maxIndex));
+  }, [maxIndex]);
+
+  useEffect(() => {
+    if (paused || maxIndex === 0) return;
+    const timer = window.setInterval(() => setIndex((current) => (current >= maxIndex ? 0 : current + 1)), 5000);
     return () => window.clearInterval(timer);
-  }, [paused, count]);
+  }, [paused, maxIndex]);
 
   if (!count) return null;
-  const go = (next: number) => setIndex((next + count) % count);
+  const go = (next: number) => setIndex(Math.min(Math.max(next, 0), maxIndex));
 
   return (
     <div className="mt-10" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
       <div className="overflow-hidden">
-        <div className="flex transition-transform duration-[1100ms] ease-in-out" style={{ transform: `translateX(-${index * 100}%)` }}>
+        <div className="flex transition-transform duration-[1100ms] ease-in-out" style={{ transform: `translateX(-${(100 / perView) * index}%)` }}>
           {slides.map((slide, slideIndex) => (
-            <blockquote key={slideIndex} className="w-full shrink-0 overflow-hidden border border-current/10 bg-[var(--color-background)] shadow-sm md:grid md:grid-cols-[1.1fr_.9fr]">
-              {slide.image ? <img src={slide.image} alt="" className="aspect-[16/10] h-full w-full object-cover md:aspect-auto md:min-h-80" /> : null}
-              <div className="flex flex-col justify-center p-8 md:p-12">
-                <p className="font-heading text-3xl leading-tight md:text-4xl">“{slide.quote}”</p>
-                <footer className="mt-6 text-sm opacity-70">{slide.name}{slide.role ? ` · ${slide.role}` : ""}</footer>
+            <blockquote key={slideIndex} className="shrink-0 px-2" style={{ width: `${100 / perView}%` }}>
+              <div className="h-full overflow-hidden border border-current/10 bg-[var(--color-background)] shadow-sm">
+                {slide.image ? <img src={slide.image} alt="" className="aspect-[16/10] w-full object-cover" /> : null}
+                <div className="p-6 md:p-8">
+                  <p className="font-heading text-2xl leading-tight md:text-3xl">“{slide.quote}”</p>
+                  <footer className="mt-6 text-sm opacity-70">{slide.name}{slide.role ? ` · ${slide.role}` : ""}</footer>
+                </div>
               </div>
             </blockquote>
           ))}
         </div>
       </div>
-      {count > 1 ? (
-        <div className="mt-5 flex items-center justify-between">
-          <div className="flex gap-2">
-            {slides.map((slide, dot) => (
-              <button key={slide.name + dot} type="button" aria-label={`Show testimonial ${dot + 1}`} className={`h-2.5 w-2.5 rounded-full ${dot === index ? "bg-[var(--color-primary)]" : "bg-current/25"}`} onClick={() => go(dot)} />
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <button type="button" className="btn-secondary" onClick={() => go(index - 1)} aria-label="Previous testimonial">Prev</button>
-            <button type="button" className="btn-secondary" onClick={() => go(index + 1)} aria-label="Next testimonial">Next</button>
-          </div>
+      {maxIndex > 0 ? (
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" className="btn-secondary" onClick={() => go(index - 1)} aria-label="Previous testimonials">Prev</button>
+          <button type="button" className="btn-secondary" onClick={() => go(index + 1)} aria-label="Next testimonials">Next</button>
         </div>
       ) : null}
     </div>
